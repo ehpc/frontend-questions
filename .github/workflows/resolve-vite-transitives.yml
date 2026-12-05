@@ -1,0 +1,38 @@
+name: Resolve Vite transitive advisories
+on:
+  push:
+    branches: [security/fix-vite-locks]
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.14.0'
+      - name: Install pinned npm
+        run: npm install --global npm@11.4.2 --ignore-scripts --no-audit --no-fund
+      - name: Update security dependency graph
+        run: npm update vite nanoid picomatch postcss rollup source-map-js --package-lock-only --ignore-scripts --no-audit --no-fund
+        working-directory: react/fix-component-re-rendering
+      - run: npm update vite nanoid picomatch postcss rollup source-map-js --package-lock-only --ignore-scripts --no-audit --no-fund
+        working-directory: react/fetch-items-component
+      - run: npm update vite nanoid picomatch postcss rollup source-map-js --package-lock-only --ignore-scripts --no-audit --no-fund
+        working-directory: react/debounce
+      - name: Commit generated lockfiles
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add react/fix-component-re-rendering/package-lock.json react/fetch-items-component/package-lock.json react/debounce/package-lock.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Patch vulnerable Vite dependencies"
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)" push origin HEAD:security/fix-vite-locks
